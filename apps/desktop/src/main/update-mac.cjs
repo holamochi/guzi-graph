@@ -2,7 +2,7 @@ const path = require("node:path").posix;
 const { spawn } = require("node:child_process");
 
 const MAC_UPDATE_FEED =
-  "https://github.com/Drangon-Li/guzi-graph/releases/latest/download/mac-arm64-appcast.xml";
+  "https://github.com/holamochi/guzi-graph/releases/latest/download/mac-arm64-appcast.xml";
 const MAX_LINE_BYTES = 64 * 1024;
 
 function createMacUpdateAdapter({

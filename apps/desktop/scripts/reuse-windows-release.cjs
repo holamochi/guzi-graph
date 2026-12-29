@@ -5,14 +5,13 @@ const path = require("node:path");
 const { execFileSync } = require("node:child_process");
 const metadata = require("../package.json");
 const {
+  repository,
   assetNames,
   releaseFiles,
   validateVersions,
   verifyChecksums,
   verifyWindows,
 } = require("./release-assets.cjs");
-
-const repository = "Drangon-Li/guzi-graph";
 
 function reuseWindowsRelease(
   directory,

@@ -9,7 +9,8 @@ const { setTimeout: delay } = require("node:timers/promises");
 
 const semver = require("semver");
 
-const repository = "Drangon-Li/guzi-graph";
+const { repository, embeddedRepository } = require("./release-assets.cjs");
+
 // electron-builder's UUID v5 of the production appId, local.excalidraw.desktop.
 const nsisGuid = "e9e7d04b-d3a3-5a55-a794-21d35b07b267";
 const desktopDirectory = path.resolve(__dirname, "..");
@@ -468,8 +469,9 @@ if (-not $process.CloseMainWindow()) { throw 'App has no closable main window' }
       "utf8",
     );
     assert.match(targetUpdateConfig, /^provider: github\r?$/m);
-    assert.match(targetUpdateConfig, /^owner: Drangon-Li\r?$/m);
-    assert.match(targetUpdateConfig, /^repo: guzi-graph\r?$/m);
+    const [owner, repo] = embeddedRepository(to).split("/");
+    assert.equal(targetUpdateConfig.match(/^owner: (.+?)\r?$/m)?.[1], owner);
+    assert.equal(targetUpdateConfig.match(/^repo: (.+?)\r?$/m)?.[1], repo);
     const cacheName = targetUpdateConfig.match(
       /^updaterCacheDirName: ([a-zA-Z0-9._-]+)\r?$/m,
     )?.[1];
