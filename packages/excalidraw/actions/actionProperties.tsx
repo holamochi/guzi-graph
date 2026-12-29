@@ -81,6 +81,7 @@ import {
 
 import {
   updateElbowArrowPoints,
+  updateElbowArrowRoute,
   CaptureUpdateAction,
   toggleLinePolygonState,
 } from "@excalidraw/element";
@@ -95,10 +96,12 @@ import type {
   Arrowhead,
   ElementsMap,
   ExcalidrawBindableElement,
+  ExcalidrawElbowArrowElement,
   ExcalidrawElement,
   ExcalidrawFreeDrawElement,
   ExcalidrawLinearElement,
   ExcalidrawTextElement,
+  FixedPointBinding,
   FontFamilyValues,
   StrokeVariability,
   NonDeleted,
@@ -388,7 +391,9 @@ const changeFontSize = (
     includeBoundTextElement: true,
   }).forEach((element) => {
     if (isTextElement(element)) {
-      updateBoundElements(element, app.scene);
+      updateBoundElements(element, app.scene, {
+        renderEnvironment: app.renderEnvironment,
+      });
     }
   });
 
@@ -2144,7 +2149,7 @@ export const actionChangeArrowhead = register<{
   name: "changeArrowhead",
   label: "Change arrowheads",
   trackEvent: false,
-  perform: (elements, appState, value) => {
+  perform: (elements, appState, value, app) => {
     invariant(value, "actionChangeArrowhead: value must be defined");
 
     return {
@@ -2152,17 +2157,21 @@ export const actionChangeArrowhead = register<{
         if (isLinearElement(el)) {
           const { position, type } = value;
 
-          if (position === "start") {
-            const element: ExcalidrawLinearElement = newElementWith(el, {
-              startArrowhead: type,
-            });
-            return element;
-          } else if (position === "end") {
-            const element: ExcalidrawLinearElement = newElementWith(el, {
-              endArrowhead: type,
-            });
-            return element;
-          }
+          const element: ExcalidrawLinearElement = newElementWith(
+            el,
+            position === "start"
+              ? { startArrowhead: type }
+              : { endArrowhead: type },
+          );
+          return isElbowArrow(element)
+            ? newElementWith(
+                element,
+                updateElbowArrowRoute(
+                  element,
+                  app.scene.getNonDeletedElementsMap(),
+                ),
+              )
+            : element;
         }
 
         return el;
@@ -2338,36 +2347,41 @@ export const actionChangeArrowType = register<keyof typeof ARROW_TYPE>({
             newElement.endBinding.elementId,
           ) as ExcalidrawBindableElement);
 
-        const startBinding =
-          startElement && newElement.startBinding
-            ? {
-                // @ts-ignore TS cannot discern check above
-                ...newElement.startBinding!,
-                ...calculateFixedPointForElbowArrowBinding(
-                  newElement,
-                  startElement,
-                  "start",
-                  elementsMap,
-                  appState.zoom,
-                  appState.isBindingEnabled,
-                ),
-              }
+        // Inside bound ends keep their anchor within the element, only
+        // orbiting ends are snapped to the outline
+        const toElbowBinding = (
+          arrow: NonDeleted<ExcalidrawElbowArrowElement>,
+          binding: FixedPointBinding | null,
+          bindable: ExcalidrawBindableElement | null | undefined,
+          startOrEnd: "start" | "end",
+        ): FixedPointBinding | null =>
+          bindable && binding
+            ? binding.mode === "inside"
+              ? binding
+              : {
+                  ...binding,
+                  ...calculateFixedPointForElbowArrowBinding(
+                    arrow,
+                    bindable,
+                    startOrEnd,
+                    elementsMap,
+                    appState.zoom,
+                    appState.isBindingEnabled,
+                  ),
+                }
             : null;
-        const endBinding =
-          endElement && newElement.endBinding
-            ? {
-                // @ts-ignore TS cannot discern check above
-                ...newElement.endBinding,
-                ...calculateFixedPointForElbowArrowBinding(
-                  newElement,
-                  endElement,
-                  "end",
-                  elementsMap,
-                  appState.zoom,
-                  appState.isBindingEnabled,
-                ),
-              }
-            : null;
+        const startBinding = toElbowBinding(
+          newElement,
+          newElement.startBinding,
+          startElement,
+          "start",
+        );
+        const endBinding = toElbowBinding(
+          newElement,
+          newElement.endBinding,
+          endElement,
+          "end",
+        );
 
         newElement = {
           ...newElement,
@@ -2393,7 +2407,7 @@ export const actionChangeArrowType = register<keyof typeof ARROW_TYPE>({
             bindBindingElement(
               newElement,
               startElement,
-              appState.bindMode === "inside" ? "inside" : "orbit",
+              newElement.startBinding.mode,
               "start",
               app.scene,
               appState.zoom,
@@ -2408,7 +2422,7 @@ export const actionChangeArrowType = register<keyof typeof ARROW_TYPE>({
             bindBindingElement(
               newElement,
               endElement,
-              appState.bindMode === "inside" ? "inside" : "orbit",
+              newElement.endBinding.mode,
               "end",
               app.scene,
               appState.zoom,

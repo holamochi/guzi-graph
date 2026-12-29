@@ -68,6 +68,49 @@ describe("rich text application integration", () => {
     rendered = await render(<Excalidraw handleKeyboardGlobally />);
   });
 
+  it("toggles auto-resizing of formatted text without losing its formatting", async () => {
+    const richText = {
+      version: 1 as const,
+      paragraphs: [
+        { runs: [{ text: "Bold words ", bold: true }, { text: "and more" }] },
+        {
+          runs: [{ text: "listed item" }],
+          list: { kind: "bullet" as const, indent: 0 },
+        },
+      ],
+    };
+    const base = API.createElement({
+      type: "text",
+      text: "Bold words and more\nlisted item",
+      x: 100,
+      y: 100,
+    });
+    const natural = layoutRichText({ ...base, richText });
+    const element = newElementWith(base, {
+      richText,
+      autoResize: false,
+      width: natural.width / 2,
+      height: natural.height * 2,
+    });
+    API.setElements([element]);
+    API.setSelectedElements([element]);
+
+    Keyboard.withModifierKeys({ alt: true }, () => Keyboard.keyPress(KEYS.W));
+    const grown = current(element.id);
+    expect(grown.autoResize).toBe(true);
+    expect(grown.richText).toEqual(richText);
+    expect(grown.width).toBeCloseTo(natural.width);
+    expect(grown.height).toBeCloseTo(natural.height);
+
+    Keyboard.withModifierKeys({ alt: true }, () => Keyboard.keyPress(KEYS.W));
+    const kept = current(element.id);
+    const wrapped = layoutRichText(kept, kept.width);
+    expect(kept.autoResize).toBe(false);
+    expect(kept.richText).toEqual(richText);
+    expect(kept.text).toBe(wrapped.text);
+    expect(kept.height).toBeCloseTo(wrapped.height);
+  });
+
   const showDockedProperties = () => {
     API.setAppState({ width: 1600, height: 1000 });
     rendered.rerender(

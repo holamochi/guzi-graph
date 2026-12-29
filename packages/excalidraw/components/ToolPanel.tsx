@@ -137,6 +137,7 @@ export const ToolPanel = ({
   canvasMenu,
   properties,
   hidden,
+  reservedHeight = 0,
 }: {
   options: ToolPanelOptions;
   dock: "left" | "right";
@@ -151,6 +152,8 @@ export const ToolPanel = ({
   canvasMenu: ReactNode;
   properties: ReactNode;
   hidden: boolean;
+  /** room to leave below the panel, e.g. for the minimap */
+  reservedHeight?: number;
 }) => {
   const id = useId();
   const drag = useRef<{
@@ -203,7 +206,10 @@ export const ToolPanel = ({
       style={
         {
           width: collapsed ? COLLAPSED_TOOL_PANEL_WIDTH : width,
-          "--tool-panel-max-height": `${Math.max(0, appState.height - 148)}px`,
+          "--tool-panel-max-height": `${Math.max(
+            0,
+            appState.height - 148 - reservedHeight,
+          )}px`,
         } as CSSProperties
       }
       inert={hidden}
