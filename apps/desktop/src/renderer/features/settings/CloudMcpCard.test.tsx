@@ -174,12 +174,12 @@ it("shows the account, endpoint and tokens once signed in, and reveals a new tok
   expect(screen.getByText(/this computer only/)).toBeInTheDocument();
 
   fireEvent.change(screen.getByLabelText("Name"), { target: { value: "New" } });
-  fireEvent.click(screen.getByLabelText("Only forward to this computer"));
   fireEvent.click(screen.getByRole("button", { name: "New token" }));
   expect(await screen.findByText("gzm_graph_SECRET")).toBeInTheDocument();
   expect(desktop.createCloudToken).toHaveBeenCalledWith({
     name: "New",
-    bindDevice: true,
+    target: "cloud",
+    bindDevice: false,
   });
   fireEvent.click(
     screen.getByRole("button", { name: "Copy Claude Code command" }),
@@ -194,7 +194,7 @@ it("shows the account, endpoint and tokens once signed in, and reveals a new tok
 it("toggles cloud MCP, follows pushed state and signs out", async () => {
   const { desktop, emit } = mount(signedIn);
   const toggle = await screen.findByRole("switch", {
-    name: "Enable cloud MCP",
+    name: "Allow access to this computer",
   });
   fireEvent.click(toggle);
   await waitFor(() =>

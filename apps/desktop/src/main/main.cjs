@@ -37,6 +37,7 @@ const {
   EXPORT_EXTENSIONS,
   DOCUMENT_EXTENSIONS,
 } = require("./storage.cjs");
+const { Workspaces } = require("./workspaces.cjs");
 
 if (process.env.EXCALIDRAW_DESKTOP_USER_DATA) {
   const userData = process.env.EXCALIDRAW_DESKTOP_USER_DATA;
@@ -87,6 +88,7 @@ let rendererUnavailable = false;
 let nativeClosePending = false;
 let updates;
 let cloud;
+let workspaces;
 let startupUpdateChecked = false;
 let filesConsumerReady = false;
 const pendingPaths = new Set();
@@ -239,6 +241,12 @@ async function approveClose() {
   if (attempt !== closeAttempt) {
     return;
   }
+  if (quitRequested) {
+    await workspaces?.flush(4000);
+    if (attempt !== closeAttempt) {
+      return;
+    }
+  }
   closeApproved = true;
   if (quitRequested) {
     quitApproved = true;
@@ -388,18 +396,47 @@ async function saveDocument(request) {
     const choice = await dialog.showMessageBox(
       ...nativeDialogOptions({
         type: "warning",
-        buttons: [t("取消"), t("覆盖保存")],
+        buttons: [t("取消"), t("覆盖保存"), t("保留两份")],
         defaultId: 0,
         cancelId: 0,
-        message: t("此画布已被其他程序修改或移走"),
-        detail: t("覆盖保存会用当前画布替换磁盘上的版本。"),
+        message: t("此画布已在其他地方被修改或移走"),
+        detail: t(
+          "「保留两份」把当前画布另存到同一文件夹；「覆盖保存」用当前画布替换已有的版本。",
+        ),
         noLink: true,
       }),
     );
+    if (choice.response === 2) {
+      return saveCopy(request, target);
+    }
     if (choice.response !== 1) {
       return null;
     }
     return storage.saveFile({ ...request, path: target }, { overwrite: true });
+  }
+}
+
+async function saveCopy(request, target) {
+  const extension = path.extname(target);
+  const base = target.slice(0, -extension.length);
+  for (let index = 1; ; index++) {
+    const candidate = `${base}（${t("我的修改")}${
+      index === 1 ? "" : ` ${index}`
+    }）${extension}`;
+    try {
+      return await storage.saveFile(
+        {
+          ...request,
+          path: await storage.grantFile(candidate),
+          expectedModifiedAt: undefined,
+        },
+        { createOnly: true },
+      );
+    } catch (error) {
+      if (!["EXTERNAL_MODIFICATION", "EEXIST"].includes(error.code)) {
+        throw error;
+      }
+    }
   }
 }
 
@@ -452,6 +489,17 @@ async function chooseExport(name, extension) {
     throw new Error(t("导出文件名需要以 .{extension} 结尾。", { extension }));
   }
   return result.filePath;
+}
+
+/** Lets the cloud workspaces pick up what the operation has changed. */
+async function synced(operation, ...paths) {
+  const result = await operation;
+  workspaces?.touched(
+    storage.getSettings().rootDirectory,
+    result?.path,
+    ...paths,
+  );
+  return result;
 }
 
 function installIPC() {
@@ -549,9 +597,27 @@ function installIPC() {
     );
     return result.canceled || !result.filePaths[0]
       ? null
-      : storage.chooseRoot(result.filePaths[0]);
+      : workspaces.addLocal(result.filePaths[0]);
   });
   handle("list-projects", () => storage.listProjects());
+  handle("get-workspaces", () => workspaces.getState());
+  handle("open-workspace", (id) => workspaces.open(id));
+  handle("create-cloud-workspace", (name, sourceId) =>
+    workspaces.createCloud(name, sourceId),
+  );
+  handle("rename-workspace", (id, name) => workspaces.rename(id, name));
+  handle("remove-workspace", (id) => workspaces.remove(id));
+  handle("copy-workspace-to-computer", async (id) => {
+    const result = await dialog.showOpenDialog(
+      ...nativeDialogOptions({
+        title: t("选择保存位置"),
+        properties: ["openDirectory", "createDirectory"],
+      }),
+    );
+    return result.canceled || !result.filePaths[0]
+      ? null
+      : workspaces.copyToDirectory(id, result.filePaths[0]);
+  });
   handle("import-pdf", async () => {
     const result = await dialog.showOpenDialog(
       ...nativeDialogOptions({
@@ -606,7 +672,9 @@ function installIPC() {
   handle("record-opened-file", (candidate) =>
     storage.recordOpenedFile(candidate),
   );
-  handle("save-file", saveDocument);
+  handle("save-file", (request) =>
+    synced(saveDocument(request), request?.path),
+  );
   handle("save-export", async (request) => {
     if (
       !request ||
@@ -723,24 +791,27 @@ function installIPC() {
     window.webContents[command]();
   });
   handle("remove-file", (candidate, mode) =>
-    storage.removeFile(candidate, mode, (target) => shell.trashItem(target)),
+    synced(
+      storage.removeFile(candidate, mode, (target) => shell.trashItem(target)),
+      candidate,
+    ).then(() => undefined),
   );
   handle("rename-file", (candidate, name) =>
-    storage.renameFile(candidate, name),
+    synced(storage.renameFile(candidate, name), candidate),
   );
   handle("move-file", (candidate, category) =>
-    storage.moveFile(candidate, category),
+    synced(storage.moveFile(candidate, category), candidate),
   );
   handle("move-folder", (category, parentCategory, rootDirectory) =>
-    storage.moveFolder(category, parentCategory, rootDirectory),
+    synced(storage.moveFolder(category, parentCategory, rootDirectory)),
   );
   handle("rename-folder", (category, name, rootDirectory) =>
-    storage.renameFolder(category, name, rootDirectory),
+    synced(storage.renameFolder(category, name, rootDirectory)),
   );
   handle("set-folder-pinned", (category, pinned, rootDirectory) =>
     storage.setFolderPinned(category, pinned, rootDirectory),
   );
-  handle("create-folder", (category) => storage.createFolder(category));
+  handle("create-folder", (category) => synced(storage.createFolder(category)));
   handle("reveal-file", async (candidate) => {
     shell.showItemInFolder(await storage.allowedPath(candidate));
   });
@@ -958,6 +1029,8 @@ function createWindow() {
     closeFinalizing = false;
     filesConsumerReady = false;
   });
+  // Files in a cloud workspace may have been changed by other apps meanwhile.
+  window.on("focus", () => void workspaces?.syncAll());
   window.once("ready-to-show", () => window?.show());
   window.webContents.on(
     "did-fail-load",
@@ -1085,6 +1158,7 @@ if (!hasLock) {
       requestClose(true);
     } else {
       void setHostsReady(false);
+      workspaces?.dispose();
       void cloud?.dispose();
     }
   });
@@ -1132,11 +1206,24 @@ if (!hasLock) {
             ? undefined
             : process.env.GUZI_CLOUD_MCP_ORIGIN,
         }).initialize();
-        powerMonitor.on("resume", () => cloud?.link.nudge());
+        powerMonitor.on("resume", () => {
+          cloud?.link.nudge();
+          workspaces?.reconnect();
+        });
       } catch (error) {
         cloud = null;
         console.error("Guzi cloud MCP failed to start:", error);
       }
+      workspaces = await new Workspaces({
+        storage,
+        link: cloud?.link,
+        trashItem: (target) => shell.trashItem(target),
+        send: (channel, value) => {
+          if (window && !window.isDestroyed()) {
+            window.webContents.send(`desktop:${channel}`, value);
+          }
+        },
+      }).initialize();
       userPlugins = new UserPlugins({
         store: await new UserPluginStore({
           userData: app.getPath("userData"),

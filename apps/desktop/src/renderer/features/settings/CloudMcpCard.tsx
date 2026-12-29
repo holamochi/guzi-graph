@@ -2,6 +2,8 @@ import { useEffect, useState } from "react";
 
 import { Button } from "@excalidraw/excalidraw";
 
+import { DesktopSelect } from "../../shared/ui/DesktopControls";
+
 import type { DesktopLanguage } from "../../shared/i18n/i18n";
 import type {
   CloudState,
@@ -13,7 +15,7 @@ const labels = {
   "zh-CN": {
     title: "谷子云端 MCP",
     intro:
-      "登录谷子账号后，AI 客户端用固定地址和你的 token 就能操作这台电脑上的画布，不需要开放本机端口。使用时请保持谷子画图打开。",
+      "登录谷子账号后，AI 客户端用固定地址和你的 token 就能操作画布。新建 token 时选择它能操作什么：「云端文件」直接读写云端工作区，电脑可以关机；「电脑」在打开着的谷子画图里执行，可以操作本地工作区。",
     status: {
       signed_out: "未登录",
       disabled: "已关闭",
@@ -23,7 +25,7 @@ const labels = {
       reconnecting: "重新连接中",
       error: "出错",
     },
-    enable: "启用云端 MCP",
+    enable: "允许操作这台电脑",
     login: "登录",
     loginCode: "验证码登录",
     register: "注册",
@@ -52,11 +54,17 @@ const labels = {
     noTokens: "还没有 token。",
     tokenName: "名称",
     tokenPlaceholder: "例如：工作电脑上的 Claude Code",
-    bindDevice: "只转发到这台电脑",
+    scope: "可以操作",
+    scopes: {
+      cloud: "云端文件（电脑可以关机）",
+      any: "登录的任意电脑",
+      device: "只有这台电脑",
+    },
     create: "新建 token",
     delete: "删除",
     lastUsed: "最近使用",
     never: "从未",
+    cloudFiles: "云端文件",
     onlyThisDevice: "仅这台电脑",
     createdTitle: "token 已创建",
     createdWarning:
@@ -71,7 +79,7 @@ const labels = {
   en: {
     title: "Guzi Cloud MCP",
     intro:
-      "Sign in with your Guzi account and AI clients can reach the canvases on this computer through a fixed address and your token — no local port required. Keep Guzi Graph open while you use it.",
+      "Sign in with your Guzi account and AI clients can work on your canvases through a fixed address and your token. When you create a token, choose what it can reach: “Cloud files” works on your cloud workspaces even when this computer is off; “Computers” runs in an open Guzi Graph and can reach local workspaces.",
     status: {
       signed_out: "Signed out",
       disabled: "Off",
@@ -81,7 +89,7 @@ const labels = {
       reconnecting: "Reconnecting",
       error: "Error",
     },
-    enable: "Enable cloud MCP",
+    enable: "Allow access to this computer",
     login: "Sign in",
     loginCode: "Email code",
     register: "Create account",
@@ -111,11 +119,17 @@ const labels = {
     noTokens: "No tokens yet.",
     tokenName: "Name",
     tokenPlaceholder: "e.g. Claude Code on my work laptop",
-    bindDevice: "Only forward to this computer",
+    scope: "Can reach",
+    scopes: {
+      cloud: "Cloud files (this computer can be off)",
+      any: "Any signed-in computer",
+      device: "Only this computer",
+    },
     create: "New token",
     delete: "Delete",
     lastUsed: "Last used",
     never: "never",
+    cloudFiles: "cloud files",
     onlyThisDevice: "this computer only",
     createdTitle: "Token created",
     createdWarning:
@@ -168,7 +182,7 @@ export const CloudMcpCard = ({
   const [cooldown, setCooldown] = useState(0);
   const [tokens, setTokens] = useState<CloudToken[]>([]);
   const [tokenName, setTokenName] = useState("");
-  const [bindDevice, setBindDevice] = useState(false);
+  const [scope, setScope] = useState<"cloud" | "any" | "device">("cloud");
   const [created, setCreated] = useState<CreatedCloudToken | null>(null);
   const [pending, setPending] = useState(false);
   const [error, setError] = useState("");
@@ -483,6 +497,7 @@ export const CloudMcpCard = ({
               <li key={token.id}>
                 <div>
                   <strong>{token.name}</strong>
+                  {token.target === "cloud" && <small> · {L.cloudFiles}</small>}
                   {token.deviceId === state.deviceId && (
                     <small> · {L.onlyThisDevice}</small>
                   )}
@@ -540,7 +555,8 @@ export const CloudMcpCard = ({
                   setCreated(
                     await desktop.createCloudToken({
                       name: tokenName.trim(),
-                      bindDevice,
+                      target: scope === "cloud" ? "cloud" : "device",
+                      bindDevice: scope === "device",
                     }),
                   );
                   setTokenName("");
@@ -559,15 +575,17 @@ export const CloudMcpCard = ({
                   required
                 />
               </label>
-              <label className="desktop-cloud-check">
-                <input
-                  type="checkbox"
-                  checked={bindDevice}
-                  onChange={(event) =>
-                    setBindDevice(event.currentTarget.checked)
-                  }
+              <label>
+                <span>{L.scope}</span>
+                <DesktopSelect
+                  root={root}
+                  label={L.scope}
+                  value={scope}
+                  onValueChange={(value) => setScope(value as typeof scope)}
+                  options={(["cloud", "any", "device"] as const).map(
+                    (value) => ({ value, label: L.scopes[value] }),
+                  )}
                 />
-                {L.bindDevice}
               </label>
               <Button
                 type="submit"

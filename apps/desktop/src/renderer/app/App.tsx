@@ -26,7 +26,8 @@ import { StructuredExportDialog } from "../features/export/StructuredExportDialo
 import { exportCanvasPdf } from "../features/export/structuredExport";
 import { InlineTabTitle } from "../features/editor/InlineTabTitle";
 import { Market } from "../features/market/Market";
-import { Projects } from "../features/projects/Projects";
+import { findCloudWorkspace, Projects } from "../features/projects/Projects";
+import { WorkspaceDialog } from "../features/projects/WorkspaceDialog";
 import { Examples } from "../features/examples/Examples";
 import { useWorkspace } from "../features/workspace/workspace";
 import { PreferencePanel } from "../features/settings/PreferencePanel";
@@ -49,6 +50,7 @@ import {
 import "./styles.scss";
 
 import type { ProjectEdit } from "../features/projects/Projects";
+import type { WorkspaceEdit } from "../features/projects/WorkspaceSwitcher";
 import type { DesktopLanguage } from "../shared/i18n/i18n";
 import type { ProjectFile } from "../../shared/desktop-api";
 import type { DesktopUpdateState } from "../../shared/desktop-api";
@@ -562,7 +564,9 @@ const RemoveConfirmation = ({
   onConfirm: (skip: boolean) => void;
 }) => {
   const [skip, setSkip] = useState(false);
-  const windows = root.ownerDocument.defaultView!.desktop?.platform === "win32";
+  const platform = root.ownerDocument.defaultView!.desktop?.platform;
+  const windows = platform === "win32";
+  const cloud = findCloudWorkspace(workspace, file, platform);
   const t = (message: string, params?: Record<string, string | number>) =>
     translate(workspace.settings.language, message, params);
   return (
@@ -598,6 +602,13 @@ const RemoveConfirmation = ({
               : "可从废纸篓恢复；清空废纸篓后将无法恢复。",
           )}
         </p>
+        {cloud && (
+          <p>
+            {t(
+              "云端和其他设备上的这份文件也会删除，30 天内可以在账号网页上恢复。",
+            )}
+          </p>
+        )}
         <label className="desktop-checkbox-label">
           <input
             type="checkbox"
@@ -632,6 +643,9 @@ export const App = ({ root }: { root: HTMLElement }) => {
     useState<PreferenceSection | null>(null);
   const [recoveryOpen, setRecoveryOpen] = useState(false);
   const [edit, setEdit] = useState<ProjectEdit | null>(null);
+  const [workspaceEdit, setWorkspaceEdit] = useState<WorkspaceEdit | null>(
+    null,
+  );
   const [removal, setRemoval] = useState<{
     file: ProjectFile;
     mode: "remove" | "trash";
@@ -718,6 +732,7 @@ export const App = ({ root }: { root: HTMLElement }) => {
     !!preferencesSection ||
     recoveryOpen ||
     !!edit ||
+    !!workspaceEdit ||
     !!removal ||
     !!structuredExport ||
     !!workspace.closePrompt;
@@ -952,6 +967,7 @@ export const App = ({ root }: { root: HTMLElement }) => {
                 theme={theme}
                 active={workspace.projectsVisible && !modalOpen && !closing}
                 onEdit={setEdit}
+                onEditWorkspace={setWorkspaceEdit}
                 onSettings={() => setSettingsOpen(true)}
                 onRecovery={() => setRecoveryOpen(true)}
                 onRemove={requestRemoval}
@@ -1178,6 +1194,32 @@ export const App = ({ root }: { root: HTMLElement }) => {
           edit={edit}
           onClose={() => setEdit(null)}
         />
+      )}
+      {workspaceEdit && (
+        <Modal
+          root={root}
+          language={workspace.settings.language}
+          title={t(
+            workspaceEdit.kind === "create"
+              ? "新建云端工作区"
+              : workspaceEdit.kind === "rename"
+              ? "重命名工作区"
+              : workspaceEdit.workspace.kind === "cloud"
+              ? "删除云端工作区？"
+              : "从列表移除工作区？",
+          )}
+          onClose={() => setWorkspaceEdit(null)}
+        >
+          <WorkspaceDialog
+            workspace={workspace}
+            edit={workspaceEdit}
+            onSettings={() => {
+              setWorkspaceEdit(null);
+              setSettingsOpen(true);
+            }}
+            onClose={() => setWorkspaceEdit(null)}
+          />
+        </Modal>
       )}
       {removal && (
         <RemoveConfirmation

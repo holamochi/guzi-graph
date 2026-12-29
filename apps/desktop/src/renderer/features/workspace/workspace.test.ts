@@ -60,8 +60,10 @@ import type {
 import type { CanvasDocument } from "./workspace";
 import type { PluginRequest, PluginResponse } from "../../../shared/plugins";
 
-vi.mock("@excalidraw/excalidraw", async (original) => {
-  const actual = await original<typeof import("@excalidraw/excalidraw")>();
+vi.mock("@excalidraw/excalidraw/data/blob", async (original) => {
+  const actual = await original<
+    typeof import("@excalidraw/excalidraw/data/blob")
+  >();
   return { ...actual, loadFromBlob: vi.fn(actual.loadFromBlob) };
 });
 
@@ -241,6 +243,20 @@ describe("desktop document workspace", () => {
       setPluginHostReady: vi.fn().mockResolvedValue(undefined),
       updateSettings: vi.fn(),
       chooseDirectory: vi.fn(),
+      getWorkspaces: vi.fn().mockResolvedValue({
+        signedIn: false,
+        usage: null,
+        activeId: null,
+        workspaces: [],
+      }),
+      openWorkspace: vi.fn(),
+      createCloudWorkspace: vi.fn(),
+      renameWorkspace: vi.fn(),
+      removeWorkspace: vi.fn(),
+      copyWorkspaceToComputer: vi.fn(),
+      onWorkspaces: vi.fn(() => () => {}),
+      onWorkspaceFiles: vi.fn(() => () => {}),
+      onSettings: vi.fn(() => () => {}),
       listProjects: vi.fn().mockResolvedValue({
         rootDirectory: "/drawings",
         files: [],
@@ -3751,6 +3767,7 @@ describe("desktop document workspace", () => {
         workspace: hook.result.current,
         theme: "light",
         onEdit,
+        onEditWorkspace: vi.fn(),
         onSettings: vi.fn(),
         onRecovery: vi.fn(),
         onRemove: vi.fn(),

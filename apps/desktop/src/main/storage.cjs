@@ -187,6 +187,7 @@ async function atomicWrite(
 class DesktopStorage {
   constructor(userData, { platform = process.platform } = {}) {
     this.userData = userData;
+    this.mirrorDirectory = path.join(userData, "cloud-workspaces");
     this.platform = platform;
     this.settings = {
       rootDirectory: null,
@@ -255,7 +256,10 @@ class DesktopStorage {
       skipRemoveConfirmation: false,
       skipTrashConfirmation: false,
       pinnedFoldersByRoot: {},
+      workspaces: [],
     };
+    // Mirrors of the signed-in user's cloud workspaces, by directory.
+    this.mirrorRoots = new Set();
     this.hiddenPaths = new Set();
     this.session = { paths: [], activePath: null };
     this.recentFiles = new Map();
@@ -335,6 +339,15 @@ class DesktopStorage {
         this.settings.rootDirectory = root;
       }
     }
+    await fs.mkdir(this.mirrorDirectory, { recursive: true });
+    this.mirrorDirectory = await fs.realpath(this.mirrorDirectory);
+    this.settings.workspaces = this.localWorkspaces(settings?.workspaces);
+    if (
+      this.settings.rootDirectory &&
+      !inside(this.mirrorDirectory, this.settings.rootDirectory)
+    ) {
+      this.settings = this.withWorkspace(this.settings.rootDirectory);
+    }
     const session = await readJson("session.json");
     if (Array.isArray(session?.paths)) {
       for (const candidate of session.paths) {
@@ -383,6 +396,106 @@ class DesktopStorage {
     return this;
   }
 
+  localWorkspaces(saved) {
+    const roots = new Set();
+    return (Array.isArray(saved) ? saved : []).flatMap((workspace) => {
+      const { id, name, rootDirectory } = workspace || {};
+      if (
+        !UUID.test(id) ||
+        typeof name !== "string" ||
+        !name.trim() ||
+        typeof rootDirectory !== "string" ||
+        !path.isAbsolute(rootDirectory) ||
+        roots.has(rootDirectory)
+      ) {
+        return [];
+      }
+      roots.add(rootDirectory);
+      return [{ id, name, rootDirectory }];
+    });
+  }
+
+  /** The settings with the directory as the open workspace. */
+  withWorkspace(rootDirectory) {
+    const { workspaces } = this.settings;
+    const known =
+      inside(this.mirrorDirectory, rootDirectory) ||
+      workspaces.some((item) => item.rootDirectory === rootDirectory);
+    return {
+      ...this.settings,
+      rootDirectory,
+      workspaces: known
+        ? workspaces
+        : [
+            ...workspaces,
+            {
+              id: randomUUID(),
+              name: path.basename(rootDirectory) || rootDirectory,
+              rootDirectory,
+            },
+          ],
+    };
+  }
+
+  /** The directory that gives access to a path: the open workspace or a mirror. */
+  rootOf(target) {
+    return [this.settings.rootDirectory, ...this.mirrorRoots].find(
+      (root) => root && inside(root, target),
+    );
+  }
+
+  openWorkspace(rootDirectory) {
+    return this.serialize(async () => {
+      if (
+        rootDirectory !== null &&
+        (await fs.realpath(rootDirectory).catch(() => null)) !== rootDirectory
+      ) {
+        throw this.fail("找不到这个工作区的文件夹，它可能已被移动或删除。");
+      }
+      const next =
+        rootDirectory === null
+          ? { ...this.settings, rootDirectory }
+          : this.withWorkspace(rootDirectory);
+      await this.persistSettings(next);
+      this.settings = next;
+      return this.getSettings();
+    });
+  }
+
+  renameWorkspace(id, name) {
+    return this.updateWorkspaces((workspaces) =>
+      workspaces.map((item) => (item.id === id ? { ...item, name } : item)),
+    );
+  }
+
+  /** Takes a local workspace off the list. Its files stay where they are. */
+  removeWorkspace(id) {
+    return this.updateWorkspaces((workspaces) =>
+      workspaces.filter((item) => item.id !== id),
+    );
+  }
+
+  updateWorkspaces(update) {
+    return this.serialize(async () => {
+      const workspaces = update(this.settings.workspaces);
+      const { rootDirectory } = this.settings;
+      const closed =
+        this.settings.workspaces.some(
+          (item) => item.rootDirectory === rootDirectory,
+        ) && !workspaces.some((item) => item.rootDirectory === rootDirectory);
+      const next = {
+        ...this.settings,
+        workspaces,
+        rootDirectory: closed
+          ? workspaces[0]?.rootDirectory ?? null
+          : rootDirectory,
+      };
+      await this.persistSettings(next);
+      this.settings = next;
+      return this.getSettings();
+    });
+  }
+
   async persistRecentFiles(recentFiles) {
     await atomicWrite(
       path.join(this.userData, "recent-files.json"),
@@ -409,11 +522,7 @@ class DesktopStorage {
       if (!(await fs.stat(target)).isFile()) {
         throw this.fail("目标不是文件。");
       }
-      if (this.hiddenPaths.has(target)) {
-        await this.persistHiddenPaths(
-          new Set([...this.hiddenPaths].filter((item) => item !== target)),
-        );
-      }
+      await this.unhide(target);
       await this.recordRecentFile(target);
     });
   }
@@ -698,12 +807,10 @@ class DesktopStorage {
     if (!(await fs.stat(root)).isDirectory()) {
       throw this.fail("项目目录无效。");
     }
-    return this.serialize(async () => {
-      const next = { ...this.settings, rootDirectory: root };
-      await this.persistSettings(next);
-      this.settings = next;
-      return this.getSettings();
-    });
+    if (inside(this.mirrorDirectory, root)) {
+      throw this.fail("不能选择云端工作区的同步文件夹。");
+    }
+    return this.openWorkspace(root);
   }
 
   setFolderPinned(category, pinned, rootDirectory) {
@@ -757,7 +864,7 @@ class DesktopStorage {
 
   async allowedPath(candidate, { writing = false } = {}) {
     const resolved = this.documentPath(candidate);
-    const root = this.settings.rootDirectory;
+    const root = this.rootOf(resolved);
     const parent = await fs.realpath(path.dirname(resolved));
     let real;
     try {
@@ -771,7 +878,7 @@ class DesktopStorage {
     if (root && inside(root, resolved) && !inside(root, real)) {
       throw this.fail("符号链接不能越过项目根目录。", "NOT_AUTHORIZED");
     }
-    if (!this.authorized.has(real) && !(root && inside(root, real))) {
+    if (!this.authorized.has(real) && !this.rootOf(real)) {
       throw this.fail("文件未经授权。", "NOT_AUTHORIZED");
     }
     return this.documentPath(real);
@@ -857,8 +964,19 @@ class DesktopStorage {
     const files = [];
     const folders = [];
     // Siblings are visited concurrently; both lists are sorted afterwards.
+    // The cloud sync may move or remove files meanwhile.
+    const ignoreMissing = (error) => {
+      if (error.code !== "ENOENT") {
+        throw error;
+      }
+      return null;
+    };
     const visit = async (directory, category) => {
-      const entries = await fs.readdir(directory, { withFileTypes: true });
+      const entries =
+        (await fs
+          .readdir(directory, { withFileTypes: true })
+          .catch(directory === rootDirectory ? undefined : ignoreMissing)) ??
+        [];
       await Promise.all(
         entries.map(async (entry) => {
           if (entry.isSymbolicLink()) {
@@ -876,7 +994,10 @@ class DesktopStorage {
             !this.hiddenPaths.has(absolute) &&
             DOCUMENT_EXTENSIONS.has(path.extname(entry.name).toLowerCase())
           ) {
-            const stat = await fs.stat(absolute);
+            const stat = await fs.stat(absolute).catch(ignoreMissing);
+            if (!stat) {
+              return;
+            }
             files.push({
               path: absolute,
               relativePath: category ? `${category}/${entry.name}` : entry.name,
@@ -1092,6 +1213,7 @@ class DesktopStorage {
       await fs.unlink(destination);
       throw error;
     }
+    await this.unhide(destination);
     this.copiedVersions.delete(source);
     this.authorized.delete(path.resolve(candidate));
     this.authorized.delete(source);
@@ -1307,7 +1429,11 @@ class DesktopStorage {
       paths: this.session.paths.map(remap),
       activePath: remap(this.session.activePath),
     };
-    const hidden = new Set([...this.hiddenPaths].map(remap));
+    const hidden = new Set(
+      [...this.hiddenPaths]
+        .filter((candidate) => !inside(destination, candidate))
+        .map(remap),
+    );
     this.hiddenPaths = hidden;
     const persist = async (task) => {
       try {
@@ -1335,8 +1461,78 @@ class DesktopStorage {
     return { source, destination };
   }
 
-  removeFile(candidate, mode, trashItem) {
+  // The operations of the cloud sync. Each checks in the storage queue that the
+  // file is still as the sync last saw it, so that a save is never overwritten.
+
+  async unchangedSince(target, expected) {
+    const stat = await fs.stat(target).catch((error) => {
+      if (error.code !== "ENOENT") {
+        throw error;
+      }
+      return null;
+    });
+    return expected
+      ? stat?.mtimeMs === expected.modifiedAt && stat.size === expected.size
+      : !stat;
+  }
+
+  async unhide(target) {
+    if (this.hiddenPaths.has(target)) {
+      await this.persistHiddenPaths(
+        new Set([...this.hiddenPaths].filter((item) => item !== target)),
+      );
+    }
+  }
+
+  /** Returns the written file, or null if the file has changed meanwhile. */
+  writeSynced(target, content, expected) {
     return this.serialize(async () => {
+      if (!(await this.unchangedSince(target, expected))) {
+        return null;
+      }
+      await fs.mkdir(path.dirname(target), { recursive: true });
+      await atomicWrite(target, content, {
+        createOnly: !expected,
+        kind: "document",
+      });
+      await this.unhide(target);
+      const { mtimeMs, size } = await fs.stat(target);
+      return { modifiedAt: mtimeMs, size };
+    }, "write-synced");
+  }
+
+  /** Returns false if one of the two files has changed meanwhile. */
+  moveSynced(source, destination, expected) {
+    return this.serialize(async () => {
+      const caseOnly =
+        source !== destination &&
+        source.toLowerCase() === destination.toLowerCase();
+      if (
+        !(await this.unchangedSince(source, expected)) ||
+        (!caseOnly && !(await this.unchangedSince(destination, null)))
+      ) {
+        return false;
+      }
+      await fs.mkdir(path.dirname(destination), { recursive: true });
+      if (caseOnly) {
+        const between = path.join(
+          path.dirname(source),
+          `${randomUUID()}${path.extname(source)}`,
+        );
+        await this.relocate(source, between);
+        await this.relocate(between, destination);
+      } else {
+        await this.relocate(source, destination);
+      }
+      return true;
+    }, "move-synced");
+  }
+
+  removeFile(candidate, mode, trashItem, expected) {
+    return this.serialize(async () => {
+      if (expected && !(await this.unchangedSince(candidate, expected))) {
+        return false;
+      }
       if (!["remove", "trash"].includes(mode)) {
         throw this.fail("移除方式无效。");
       }
@@ -1368,6 +1564,7 @@ class DesktopStorage {
       await this.persistSession(next);
       this.session = next;
       this.copiedVersions.delete(target);
+      return true;
     });
   }
 
@@ -1535,6 +1732,7 @@ module.exports = {
   fileName,
   categoryParts,
   invalidWindowsFileName,
+  inside,
   EXPORT_EXTENSIONS,
   DOCUMENT_EXTENSIONS,
 };

@@ -32,17 +32,34 @@ import { desktopShortcut } from "../../shared/ui/desktopShortcut";
 
 import { FilePreview } from "./FilePreview";
 import { ProjectContextMenu } from "./ProjectContextMenu";
+import {
+  activeWorkspace,
+  WorkspaceStatus,
+  WorkspaceSwitcher,
+} from "./WorkspaceSwitcher";
 
 import type { DragEvent, ReactNode } from "react";
 
 import type { ProjectFile, RecentFile } from "../../../shared/desktop-api";
 import type { Workspace } from "../workspace/workspace";
+import type { WorkspaceEdit } from "./WorkspaceSwitcher";
 
 const isInDefaultDirectory = (
   file: ProjectFile,
   directory: string | null,
   platform: string,
 ) => isPathInDirectory(file.path, directory, platform);
+
+/** The cloud workspace that a file on this computer belongs to. */
+export const findCloudWorkspace = (
+  { workspaces }: Workspace,
+  file: ProjectFile,
+  platform: string,
+) =>
+  workspaces.workspaces.find(
+    ({ kind, rootDirectory }) =>
+      kind === "cloud" && isPathInDirectory(file.path, rootDirectory, platform),
+  );
 
 type FileMenu = {
   file: ProjectFile;
@@ -63,6 +80,7 @@ export const Projects = ({
   active = true,
   workspace,
   onEdit,
+  onEditWorkspace,
   onSettings,
   onRecovery,
   onRemove,
@@ -76,6 +94,7 @@ export const Projects = ({
   active?: boolean;
   workspace: Workspace;
   onEdit: (edit: ProjectEdit) => void;
+  onEditWorkspace: (edit: WorkspaceEdit) => void;
   onSettings: () => void;
   onRecovery: () => void;
   onRemove: (file: ProjectFile, mode: "remove" | "trash") => void;
@@ -86,6 +105,8 @@ export const Projects = ({
   const [view, setView] = useState<"history" | "files" | "examples" | "market">(
     "history",
   );
+  const cloudOf = (file: ProjectFile) =>
+    findCloudWorkspace(workspace, file, platform);
   const historyVisible = view === "history";
   const examplesVisible = view === "examples";
   const [category, setCategory] = useState<string | null>(null);
@@ -637,7 +658,11 @@ export const Projects = ({
           </span>
           <strong>Excalidraw</strong>
         </div>
-        <div className="desktop-sidebar-section">{t("本地画布")}</div>
+        <WorkspaceSwitcher
+          root={root}
+          workspace={workspace}
+          onEdit={onEditWorkspace}
+        />
         <Button
           selected={view === "history"}
           onSelect={() => {
@@ -713,9 +738,7 @@ export const Projects = ({
             {settingsIcon}
             <span>{t("设置")}</span>
           </Button>
-          <span className="desktop-local-label">
-            {t("文件保存在这台电脑上")}
-          </span>
+          <WorkspaceStatus workspace={workspace} />
         </div>
       </aside>
       <main className="desktop-project-content">
@@ -739,7 +762,7 @@ export const Projects = ({
                 ? t("打开示例副本自由编辑，保存时选择自己的位置。")
                 : historyVisible
                 ? t("打开或保存过的画布，随时回来继续。")
-                : t("默认文件夹中的画布，按分类整理。")}
+                : t("当前工作区里的画布，按分类整理。")}
             </p>
           </div>
           <div className="desktop-project-actions">
@@ -883,7 +906,8 @@ export const Projects = ({
                           platform,
                         )
                           ? file.category || t("默认文件夹")
-                          : parentDirectory(file.path, platform)
+                          : cloudOf(file)?.name ??
+                            parentDirectory(file.path, platform)
                       }
                     >
                       {isInDefaultDirectory(
@@ -892,7 +916,8 @@ export const Projects = ({
                         platform,
                       )
                         ? file.category || t("未分类")
-                        : parentDirectory(file.path, platform)}
+                        : cloudOf(file)?.name ??
+                          parentDirectory(file.path, platform)}
                     </span>
                   </button>
                   <button
@@ -958,14 +983,20 @@ export const Projects = ({
           </>
         )}
         <footer className="desktop-directory">
-          <span title={workspace.settings.rootDirectory || ""}>
-            {t("默认文件夹：{path}", {
-              path: workspace.settings.rootDirectory || t("尚未设置"),
-            })}
-          </span>
-          <Button onSelect={workspace.changeDirectory}>
-            {t("更改文件夹")}
-          </Button>
+          {activeWorkspace(workspace)?.kind === "cloud" ? (
+            <span>{t("画布保存在云端，这台电脑上有一份同步副本。")}</span>
+          ) : (
+            <>
+              <span title={workspace.settings.rootDirectory || ""}>
+                {t("默认文件夹：{path}", {
+                  path: workspace.settings.rootDirectory || t("尚未设置"),
+                })}
+              </span>
+              <Button onSelect={workspace.changeDirectory}>
+                {t("更改文件夹")}
+              </Button>
+            </>
+          )}
         </footer>
       </main>
       {active && folderMenu && (
@@ -1062,17 +1093,25 @@ export const Projects = ({
                   .catch(workspace.reportError);
               },
             },
+            // Hiding a cloud file on one computer only would be confusing.
+            ...(cloudOf(menu.file)
+              ? []
+              : [
+                  {
+                    label: t("删除"),
+                    icon: CloseIcon,
+                    danger: true,
+                    separatorBefore: true,
+                    onSelect: () => onRemove(menu.file, "remove"),
+                  },
+                ]),
             {
-              label: t("删除"),
-              icon: CloseIcon,
-              danger: true,
-              separatorBefore: true,
-              onSelect: () => onRemove(menu.file, "remove"),
-            },
-            {
-              label: t(platform === "win32" ? "移到回收站" : "彻底删除"),
+              label: cloudOf(menu.file)
+                ? t("删除")
+                : t(platform === "win32" ? "移到回收站" : "彻底删除"),
               icon: TrashIcon,
               danger: true,
+              separatorBefore: !!cloudOf(menu.file),
               onSelect: () => onRemove(menu.file, "trash"),
             },
           ]}
