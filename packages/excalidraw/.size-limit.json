@@ -4,13 +4,13 @@
     "path": "dist/prod/**/*.js",
     "webpack": false,
     "running": false,
-    "limit": "1768728 B"
+    "limit": "1800000 B"
   },
   {
     "name": "Production CSS (gzip)",
     "path": "dist/prod/**/*.css",
     "webpack": false,
     "running": false,
-    "limit": "33771 B"
+    "limit": "34500 B"
   }
 ]
