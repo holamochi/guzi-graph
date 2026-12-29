@@ -365,7 +365,7 @@ export default defineConfig(({ mode }) => {
               },
             },
           ],
-          maximumFileSizeToCacheInBytes: 3 * 1024 ** 2,
+          maximumFileSizeToCacheInBytes: 5 * 1024 ** 2,
         },
         manifest: {
           short_name: singleUserMode ? "谷子白板" : "Excalidraw",
