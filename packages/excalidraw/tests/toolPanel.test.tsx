@@ -3,6 +3,7 @@ import { vi } from "vitest";
 
 import { CANVAS_SEARCH_TAB, DEFAULT_SIDEBAR, KEYS } from "@excalidraw/common";
 
+import { MINIMAP_RESERVED_HEIGHT } from "../components/Minimap/Minimap";
 import { Excalidraw, MainMenu } from "../index";
 
 import { API } from "./helpers/api";
@@ -105,6 +106,23 @@ describe("desktop tool panel", () => {
     restoreOriginalGetBoundingClientRect();
     localStorage.removeItem("excalidraw.desktopUIMode");
   });
+
+  it.each(["left", "right"] as const)(
+    "leaves room for the minimap below a panel docked %s only on the minimap's side",
+    async (dock) => {
+      await render(<Harness initialDock={dock} />);
+      const panel = await screen.findByRole("complementary", {
+        name: labels.title,
+      });
+      const getMaxHeight = () =>
+        parseFloat(panel.style.getPropertyValue("--tool-panel-max-height"));
+      const before = getMaxHeight();
+      API.setAppState({ minimapEnabled: true });
+      expect(before - getMaxHeight()).toBe(
+        dock === "left" ? MINIMAP_RESERVED_HEIGHT : 0,
+      );
+    },
+  );
 
   it.each([false, true])(
     "commits the initial collapse state before paint when pinned is %s, including after remount",

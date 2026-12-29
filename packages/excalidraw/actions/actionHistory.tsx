@@ -77,7 +77,11 @@ export const createUndoAction: ActionCreator = (history) => ({
       if (app.props.desktopIntegration?.history?.perform("undo")) {
         return;
       }
-      return history.undo(arrayToMap(elements) as SceneElementsMap, appState);
+      return history.undo(
+        arrayToMap(elements) as SceneElementsMap,
+        appState,
+        app.renderEnvironment,
+      );
     }),
   keyTest: (event) =>
     event[KEYS.CTRL_OR_CMD] && matchKey(event, KEYS.Z) && !event.shiftKey,
@@ -123,7 +127,11 @@ export const createRedoAction: ActionCreator = (history) => ({
       if (app.props.desktopIntegration?.history?.perform("redo")) {
         return;
       }
-      return history.redo(arrayToMap(elements) as SceneElementsMap, appState);
+      return history.redo(
+        arrayToMap(elements) as SceneElementsMap,
+        appState,
+        app.renderEnvironment,
+      );
     }),
   keyTest: (event) =>
     (event[KEYS.CTRL_OR_CMD] && event.shiftKey && matchKey(event, KEYS.Z)) ||

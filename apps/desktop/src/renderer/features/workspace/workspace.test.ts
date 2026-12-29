@@ -2392,7 +2392,10 @@ describe("desktop document workspace", () => {
         ? { containerId: `table-${element.containerId}` }
         : {}),
     }));
-    const nested = JSON.parse(bundledExamples[0].content);
+    // Restoring drops a prop that older versions leaked onto linear elements.
+    const nested = JSON.parse(bundledExamples[0].content, (key, value) =>
+      key === "moveMidPointsWithElement" ? undefined : value,
+    );
     const committed: SceneSnapshot = {
       ...snapshot(55),
       elements: [
