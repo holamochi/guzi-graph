@@ -470,13 +470,17 @@ function toToolResult(response) {
 
 // The single definition of the canvas MCP surface. The local HTTP service and the
 // Guzi cloud link (main process, in-memory transport) both serve this server so
-// tool schemas, validation and result shaping can never drift apart.
-function createCanvasServer(execute) {
+// tool schemas, validation and result shaping can never drift apart. The cloud
+// engine serves it too, with the tools that work without a window.
+function createCanvasServer(
+  execute,
+  { schemas = toolSchemas, descriptions: texts = descriptions } = {},
+) {
   const server = new McpServer(
     { name: "guzi-canvas", version: "1.0.0" },
     { instructions: HAND_DRAWN_STYLE_INSTRUCTIONS },
   );
-  for (const [command, inputSchema] of Object.entries(toolSchemas)) {
+  for (const [command, inputSchema] of Object.entries(schemas)) {
     const readOnly = [
       "get_capabilities",
       "list_canvases",
@@ -493,7 +497,7 @@ function createCanvasServer(execute) {
     server.registerTool(
       command,
       {
-        description: descriptions[command],
+        description: texts[command],
         inputSchema,
         annotations: {
           readOnlyHint: readOnly,
@@ -661,5 +665,6 @@ module.exports = {
   createCanvasHandler,
   createCanvasServer,
   toolSchemas,
+  descriptions,
   toToolResult,
 };

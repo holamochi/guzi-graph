@@ -54,6 +54,43 @@ export interface DesktopSettings {
   pinnedFoldersByRoot?: Record<string, string[]>;
 }
 
+export interface LocalWorkspace {
+  id: string;
+  name: string;
+  kind: "local";
+  rootDirectory: string;
+}
+
+export interface CloudWorkspace {
+  id: string;
+  name: string;
+  kind: "cloud";
+  /** The copy of the files on this computer. */
+  rootDirectory: string;
+  status: "synced" | "syncing" | "offline" | "error";
+  /** Why the last sync has failed. */
+  message: string;
+  /** Files that could not be uploaded. */
+  issues: { path: string; message: string }[];
+}
+
+export type ProjectWorkspace = LocalWorkspace | CloudWorkspace;
+
+export interface WorkspacesState {
+  signedIn: boolean;
+  usage: { used: number; quota: number } | null;
+  activeId: string | null;
+  workspaces: ProjectWorkspace[];
+}
+
+/** What a sync has changed on this computer, as absolute paths. */
+export interface WorkspaceFilesChange {
+  updated: string[];
+  moved: { from: string; to: string }[];
+  removed: string[];
+  notices: string[];
+}
+
 export interface DiskDocument {
   path: string;
   content: string;
@@ -175,6 +212,8 @@ export interface CloudToken {
   name: string;
   hint: string;
   deviceId: string | null;
+  /** "cloud": works on the cloud files; "device": forwarded to a computer. */
+  target?: "device" | "cloud";
   createdAt: number;
   lastUsedAt: number | null;
 }
@@ -218,6 +257,7 @@ export interface DesktopAPI {
   createCloudToken(input: {
     name: string;
     bindDevice?: boolean;
+    target?: "device" | "cloud";
   }): Promise<CreatedCloudToken>;
   revokeCloudToken(id: string): Promise<{ ok: true }>;
   openCloudAccount(): Promise<void>;
@@ -260,6 +300,20 @@ export interface DesktopAPI {
   updateSettings(settings: Partial<DesktopSettings>): Promise<DesktopSettings>;
   chooseDirectory(): Promise<DesktopSettings | null>;
   listProjects(): Promise<ProjectIndex>;
+  getWorkspaces(): Promise<WorkspacesState>;
+  openWorkspace(id: string): Promise<DesktopSettings>;
+  createCloudWorkspace(
+    name: string,
+    sourceId?: string,
+  ): Promise<DesktopSettings>;
+  renameWorkspace(id: string, name: string): Promise<void>;
+  removeWorkspace(id: string): Promise<DesktopSettings>;
+  copyWorkspaceToComputer(id: string): Promise<DesktopSettings | null>;
+  onWorkspaces(callback: (state: WorkspacesState) => void): () => void;
+  onWorkspaceFiles(
+    callback: (change: WorkspaceFilesChange) => void,
+  ): () => void;
+  onSettings(callback: (settings: DesktopSettings) => void): () => void;
   openFiles(): Promise<DiskDocument[]>;
   importPdf(): Promise<{ name: string; data: ArrayBuffer } | null>;
   readFile(path: string): Promise<DiskDocument>;

@@ -52,18 +52,36 @@ export const createProjectFileActions = (
     setDrafts,
   } = workspace;
 
-  const changeDirectory = async () => {
+  /** Runs a change of the workspaces that may open another one. */
+  const changeWorkspace = async (
+    operation: () => Promise<DesktopSettings | null | void>,
+  ) => {
     try {
-      const next = await desktop.chooseDirectory();
+      const next = await operation();
       if (next) {
         settingsRef.current = next;
         setSettings(next);
         await refreshProjects();
       }
+      return true;
     } catch (failure) {
       reportError(failure);
+      return false;
     }
   };
+  const changeDirectory = async () => {
+    await changeWorkspace(() => desktop.chooseDirectory());
+  };
+  const openWorkspace = (id: string) =>
+    changeWorkspace(() => desktop.openWorkspace(id));
+  const createCloudWorkspace = (name: string, sourceId?: string) =>
+    changeWorkspace(() => desktop.createCloudWorkspace(name, sourceId));
+  const renameWorkspace = (id: string, name: string) =>
+    changeWorkspace(() => desktop.renameWorkspace(id, name));
+  const removeWorkspace = (id: string) =>
+    changeWorkspace(() => desktop.removeWorkspace(id));
+  const copyWorkspaceToComputer = (id: string) =>
+    changeWorkspace(() => desktop.copyWorkspaceToComputer(id));
 
   const updateSettings = (update: Partial<DesktopSettings>) => {
     const task = settingsQueue.current.then(async () => {
@@ -431,6 +449,11 @@ export const createProjectFileActions = (
 
   return {
     changeDirectory,
+    openWorkspace,
+    createCloudWorkspace,
+    renameWorkspace,
+    removeWorkspace,
+    copyWorkspaceToComputer,
     updateSettings,
     changeTheme,
     mutateFile,

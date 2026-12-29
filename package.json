@@ -6,7 +6,8 @@
     "apps/web",
     "packages/*",
     "examples/*",
-    "apps/desktop"
+    "apps/desktop",
+    "apps/cloud-engine"
   ],
   "devDependencies": {
     "@babel/preset-env": "7.26.9",
@@ -81,6 +82,9 @@
     "rm:build": "rimraf --glob apps/web/build apps/web/dist apps/web/dev-dist packages/*/dist packages/*/build examples/*/build examples/*/dist",
     "rm:node_modules": "rimraf --glob node_modules apps/web/node_modules packages/*/node_modules",
     "clean-install": "yarn rm:node_modules && yarn install",
+    "engine:build": "npm --prefix apps/cloud-engine run build",
+    "engine:typecheck": "npm --prefix apps/cloud-engine run typecheck",
+    "engine:test": "npm --prefix apps/cloud-engine run test",
     "desktop:dev": "npm --prefix apps/desktop run dev",
     "desktop:build": "npm --prefix apps/desktop run build",
     "desktop:package": "npm --prefix apps/desktop run package",

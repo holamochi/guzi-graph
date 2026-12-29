@@ -76,6 +76,12 @@ describe("desktop inline tab rename interaction", () => {
         skipRemoveConfirmation: false,
         skipTrashConfirmation: false,
       },
+      workspaces: {
+        signedIn: false,
+        usage: null,
+        activeId: null,
+        workspaces: [],
+      },
       index: {
         rootDirectory: "/drawings",
         files: [],

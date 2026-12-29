@@ -1,3 +1,5 @@
+import { flushSync } from "react-dom";
+
 import { loadFromBlob } from "@excalidraw/excalidraw";
 
 import type {
@@ -37,6 +39,7 @@ import type {
   DiskDocument,
   ProjectFile,
   RecoveryDraft,
+  WorkspaceFilesChange,
 } from "../../../shared/desktop-api";
 import type { CanvasDocument } from "./types";
 import type { WorkspaceState } from "./state";
@@ -128,14 +131,13 @@ export const createDocumentActions = (workspace: WorkspaceState) => {
     }
   };
 
-  const createDocument = (
+  const buildDocument = (
     initialData: ExcalidrawInitialDataState & {
       presentation?: Presentation;
     } = {},
     file?: DiskDocument,
     draft?: RecoveryDraft,
-    activateOnOpen = true,
-  ) => {
+  ): CanvasDocument => {
     const { presentation, ...sceneData } = initialData;
     initialData = sceneData;
     const preferences = resolveEditorPreferences(
@@ -172,7 +174,7 @@ export const createDocumentActions = (workspace: WorkspaceState) => {
         },
       };
     }
-    const document: CanvasDocument = {
+    return {
       presentation,
       activeSlideId: presentation?.slides[0].id,
       slideRuntime: presentation ? new Map() : undefined,
@@ -211,6 +213,15 @@ export const createDocumentActions = (workspace: WorkspaceState) => {
       saving: null,
       recovered: !!draft,
     };
+  };
+
+  const createDocument = (
+    initialData?: Parameters<typeof buildDocument>[0],
+    file?: DiskDocument,
+    draft?: RecoveryDraft,
+    activateOnOpen = true,
+  ) => {
+    const document = buildDocument(initialData, file, draft);
     documentsRef.current = [...documentsRef.current, document];
     if (activateOnOpen) {
       activate(document.id);
@@ -225,6 +236,118 @@ export const createDocumentActions = (workspace: WorkspaceState) => {
     return presentation
       ? { ...presentation.slides[0].scene, presentation }
       : loadFromBlob(new ownerWindow.Blob([content]), null, null);
+  };
+
+  /**
+   * Shows the version on disk of an open file that was changed somewhere else.
+   * A document with unsaved changes stays as it is: saving it asks what to do.
+   */
+  const reloadDocument = async (path: string) => {
+    const document = documentsRef.current.find((item) => item.path === path);
+    const canReload = () =>
+      !!document &&
+      documentsRef.current.includes(document) &&
+      document.path === path &&
+      document.initialized &&
+      !document.dirty &&
+      !document.saving &&
+      !document.relocating &&
+      !document.removalPhase &&
+      !document.presenting &&
+      !closingRef.current;
+    if (!document || !canReload()) {
+      return;
+    }
+    const file = await desktop.readFile(path);
+    if (file.modifiedAt === document.modifiedAt) {
+      return;
+    }
+    const data = await parse(file.content);
+    commitText(document);
+    if (!canReload()) {
+      return;
+    }
+    const checkpoint = document.asleep
+      ? document.sleepCheckpoint
+      : document.checkpointEditor?.();
+    const next = buildDocument(data, file);
+    const slide = next.presentation?.slides.find(
+      ({ id }) => id === document.activeSlideId,
+    );
+    const { scrollX, scrollY, zoom } =
+      (isEditorReady(document.api)
+        ? document.api.getAppState()
+        : document.initialData.appState) ?? {};
+    const scene = slide?.scene ?? next.initialData;
+    // The editor only reads its scene when it mounts.
+    flushSync(() => {
+      document.api = null;
+      document.asleep = true;
+      refresh();
+    });
+    Object.assign(document, next, {
+      id: document.id,
+      draftTask: document.draftTask,
+      asleep: false,
+      activeSlideId: slide?.id ?? next.activeSlideId,
+      activeSlideContent: undefined,
+      sleepCheckpoint: checkpoint?.path.length
+        ? { path: checkpoint.path, children: new Map() }
+        : undefined,
+      initialData: {
+        ...scene,
+        scrollToContent: scrollX === undefined,
+        appState: {
+          ...next.initialData.appState,
+          ...scene.appState,
+          ...(scrollX !== undefined && { scrollX, scrollY, zoom }),
+        },
+      },
+    });
+    refresh();
+  };
+
+  /** Follows what a sync has changed on this computer. */
+  const applyFilesChange = async ({
+    updated,
+    moved,
+    removed,
+    notices,
+  }: WorkspaceFilesChange) => {
+    const find = (path: string) =>
+      documentsRef.current.find((document) => document.path === path);
+    for (const { from, to } of moved) {
+      const document = find(from);
+      if (document) {
+        document.path = to;
+        document.title = fileTitle(to);
+      }
+    }
+    for (const path of removed) {
+      const document = find(path);
+      if (document) {
+        // Deleted somewhere else: what is open here can still be saved.
+        document.path = null;
+        document.modifiedAt = null;
+        document.savedContentSignature = null;
+        document.unsavedCopy = true;
+        document.dirty = true;
+        if (document.initialized) {
+          scheduleDraft(document);
+        }
+      }
+    }
+    if (moved.length || removed.length) {
+      refresh();
+      saveSession();
+    }
+    for (const path of updated) {
+      await reloadDocument(path).catch(reportError);
+    }
+    if (notices.length) {
+      setError(notices.join("\n"));
+    }
+    await refreshProjects();
   };
 
   const openUnsavedCopy = async (title: string, content: string) => {
@@ -669,6 +792,7 @@ export const createDocumentActions = (workspace: WorkspaceState) => {
     createDocument,
     parse,
     openUnsavedCopy,
+    applyFilesChange,
     openDocuments,
     openFiles,
     openProject,

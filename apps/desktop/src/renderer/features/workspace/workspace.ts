@@ -56,6 +56,8 @@ export const useWorkspace = (
     reportError,
     settings,
     setSettings,
+    workspaces,
+    setWorkspaces,
     index,
     folderRelocation,
     loading,
@@ -100,6 +102,7 @@ export const useWorkspace = (
     refreshProjects,
     createDocument,
     openUnsavedCopy,
+    applyFilesChange,
     openDocuments,
     openFiles,
     openProject,
@@ -128,6 +131,11 @@ export const useWorkspace = (
   const { closeDocument, removeFile, closeWindow } = closeActions;
   const {
     changeDirectory,
+    openWorkspace,
+    createCloudWorkspace,
+    renameWorkspace,
+    removeWorkspace,
+    copyWorkspaceToComputer,
     updateSettings,
     changeTheme,
     mutateFile,
@@ -143,6 +151,7 @@ export const useWorkspace = (
 
   handlers.current = {
     plugin: handlePluginRequest,
+    filesChange: applyFilesChange,
     open: (files) => {
       if (!closingRef.current) {
         void openDocuments(files);
@@ -218,6 +227,7 @@ export const useWorkspace = (
   useEffect(() => {
     let disposed = false;
     const pendingPluginRequests = pluginPending.current;
+    let filesChanges = Promise.resolve();
     pluginDisposed.current = false;
     if (!desktop) {
       setError("请通过 Excalidraw 桌面应用打开此页面。");
@@ -268,6 +278,21 @@ export const useWorkspace = (
         }
       },
     );
+    const removeWorkspaces = [
+      desktop.onWorkspaces?.(setWorkspaces),
+      // One change after another, in the order they happened.
+      desktop.onWorkspaceFiles?.((change) => {
+        filesChanges = filesChanges
+          .then(() => handlers.current.filesChange(change))
+          .catch(reportError);
+      }),
+      // The open workspace is gone, for example after signing out.
+      desktop.onSettings?.((next) => {
+        settingsRef.current = next;
+        setSettings(next);
+        void refreshProjects();
+      }),
+    ];
     const initializeWorkspace = async () => {
       try {
         const [initialSettings, initialIndex, session, recovery, pending] =
@@ -286,6 +311,7 @@ export const useWorkspace = (
         setSettings(settingsRef.current);
         setIndex(initialIndex);
         setDrafts(recovery);
+        void desktop.getWorkspaces?.().then(setWorkspaces, reportError);
         const restored = await Promise.allSettled(
           session.paths.map((path) => desktop.readFile(path)),
         );
@@ -341,6 +367,7 @@ export const useWorkspace = (
       removeFiles();
       removePlugin?.();
       removePluginCancellation?.();
+      removeWorkspaces.forEach((remove) => remove?.());
       ownerWindow.removeEventListener("focus", onFocus);
       clearDraftTimers();
     };
@@ -357,6 +384,7 @@ export const useWorkspace = (
     activeId: activeRef.current,
     projectsVisible: projectRef.current,
     settings,
+    workspaces,
     index,
     folderRelocation,
     loading,
@@ -431,6 +459,11 @@ export const useWorkspace = (
     applyFontToCurrentLayer,
     applyFontToOpenDocuments,
     changeDirectory,
+    openWorkspace,
+    createCloudWorkspace,
+    renameWorkspace,
+    removeWorkspace,
+    copyWorkspaceToComputer,
     changeTheme,
     mutateFile,
     moveFolder,

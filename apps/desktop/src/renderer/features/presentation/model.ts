@@ -1,5 +1,8 @@
-import { loadFromBlob, serializeAsJSON } from "@excalidraw/excalidraw";
-import { serializeForJSON } from "@excalidraw/excalidraw/data/json";
+import { loadFromBlob } from "@excalidraw/excalidraw/data/blob";
+import {
+  serializeAsJSON,
+  serializeForJSON,
+} from "@excalidraw/excalidraw/data/json";
 
 import type { ExcalidrawInitialDataState } from "@excalidraw/excalidraw/types";
 

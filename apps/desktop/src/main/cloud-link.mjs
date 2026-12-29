@@ -120,8 +120,8 @@ export class CloudLink extends EventEmitter {
 
   // ---------- 账号 HTTP ----------
 
-  async request(method, path, body, { auth = false } = {}) {
-    const headers = { Accept: 'application/json' }
+  async request(method, path, body, { auth = false, headers: extra = {}, timeoutMs = 20000 } = {}) {
+    const headers = { Accept: 'application/json', ...extra }
     if (body !== undefined) headers['Content-Type'] = 'application/json'
     if (auth) {
       if (!this.persisted.session) throw new CloudError('请先登录谷子账号。', { status: 401, code: 'unauthorized' })
@@ -133,7 +133,7 @@ export class CloudLink extends EventEmitter {
         method,
         headers,
         body: body === undefined ? undefined : JSON.stringify(body),
-        signal: AbortSignal.timeout(20000)
+        signal: AbortSignal.timeout(timeoutMs)
       })
     } catch {
       throw new CloudError('无法连接谷子账号服务，请检查网络。', { code: 'network' })
@@ -232,12 +232,64 @@ export class CloudLink extends EventEmitter {
     return result.tokens.filter((token) => token.app === this.app)
   }
 
-  createToken({ name, bindDevice = false }) {
-    return this.request('POST', '/api/v1/mcp-tokens', { app: this.app, name, deviceId: bindDevice ? this.persisted.deviceId : undefined }, { auth: true })
+  /** target 为 'cloud' 时 token 直接读写云端文件（仅谷子画图），否则转给登录的设备。 */
+  createToken({ name, bindDevice = false, target }) {
+    const deviceId = bindDevice && target !== 'cloud' ? this.persisted.deviceId : undefined
+    return this.request('POST', '/api/v1/mcp-tokens', { app: this.app, name, deviceId, target }, { auth: true })
   }
 
   revokeToken(id) {
     return this.request('DELETE', `/api/v1/mcp-tokens/${encodeURIComponent(id)}`, undefined, { auth: true })
+  }
+
+  // ---------- 云端工作区（仅谷子画图） ----------
+
+  /** 调用 /api/v1/graph/ 下的接口。client 标识发起方，变化通知会原样带回。 */
+  graph(method, path, body, { client } = {}) {
+    return this.request(method, `/api/v1/graph/${path}`, body, { auth: true, headers: client ? { 'X-Guzi-Client': client } : {}, timeoutMs: 120000 })
+  }
+
+  /**
+   * 接收云端工作区的变化通知，直到连接断开（重连由调用方负责）。
+   * @param {(event: { type: 'ready' | 'change', data: object }) => void} onEvent
+   * @param {AbortSignal} signal
+   */
+  async graphEvents(onEvent, signal) {
+    if (!this.persisted.session) throw new CloudError('请先登录谷子账号。', { status: 401, code: 'unauthorized' })
+    // 服务端每 25 秒发一次心跳；太久没有数据说明连接已经断了（休眠、切换网络时不会报错）。
+    const silent = new AbortController()
+    let timer
+    const alive = () => {
+      clearTimeout(timer)
+      timer = setTimeout(() => silent.abort(), 60000)
+      timer.unref?.()
+    }
+    try {
+      alive()
+      const response = await this.fetch(`${this.accountOrigin}/api/v1/graph/events`, {
+        headers: { Accept: 'text/event-stream', Authorization: `Bearer ${this.persisted.session.token}` },
+        signal: AbortSignal.any([signal, silent.signal])
+      })
+      if (!response.ok) {
+        if (response.status === 401) await this.dropSession('登录已失效，请重新登录。')
+        throw new CloudError(`请求失败（${response.status}）`, { status: response.status })
+      }
+      const decoder = new TextDecoder()
+      let text = ''
+      for await (const chunk of response.body) {
+        alive()
+        text += decoder.decode(chunk, { stream: true })
+        const blocks = text.split('\n\n')
+        text = blocks.pop()
+        for (const block of blocks) {
+          const type = block.match(/^event: (.*)$/m)?.[1]
+          const data = block.match(/^data: (.*)$/m)?.[1]
+          if (type && data) onEvent({ type, data: JSON.parse(data) })
+        }
+      }
+    } finally {
+      clearTimeout(timer)
+    }
   }
 
   // ---------- 设备长连接 ----------

@@ -64,7 +64,19 @@ yarn --cwd apps/web vite preview --host 127.0.0.1 --port 4173 --mode single-user
 
 访问 `http://127.0.0.1:4173/` 预览，静态构建输出位于 `apps/web/build/`。单人模式配置位于 `tooling/config/env/.env.single-user`，关闭协作、云分享、AI 和统计服务，并将字体随站点打包；保留浏览器本地保存与文件导入导出。
 
-部署时将整个 `apps/web/build/` 目录交给支持 HTTPS 的静态文件服务器托管。首页和 `sw.js` 应使用重新校验缓存策略，带哈希的 `assets/` 文件可长期缓存；更新时保留旧哈希资源，避免已打开的页面加载失败。当前在线站点通过 Caddy 提供 HTTPS，无需画布存储后端。
+部署时将整个 `apps/web/build/` 目录交给支持 HTTPS 的静态文件服务器托管。首页和 `sw.js` 应使用重新校验缓存策略，带哈希的 `assets/` 文件可长期缓存；更新时保留旧哈希资源，避免已打开的页面加载失败。当前在线站点通过 Caddy 提供 HTTPS。
+
+登录和云端文件由另一个仓库 guzi-cloud 提供，网页通过同域名的 `/api/` 访问它；没有部署时，网页仍可作为浏览器本地白板使用。本机开发时先启动 guzi-cloud，让它接受网页的地址，再启动网页：
+
+```bash
+# 在 guzi-cloud 目录
+GUZI_CLOUD_DEV=1 GUZI_CLOUD_GRAPH_ORIGIN=http://localhost:3000 GUZI_CLOUD_GRAPH_HOSTS=localhost:3000 npm run dev
+
+# 在本仓库：/api 会转发到 127.0.0.1:8790
+yarn --cwd apps/web vite --mode single-user
+```
+
+`apps/cloud-engine/` 是云端 MCP 使用的画图引擎，复用本仓库的画布核心，由 guzi-cloud 打包发布时一起构建。
 
 ## 产品页和官网下载
 

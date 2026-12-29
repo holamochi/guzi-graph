@@ -6,7 +6,7 @@ const { translate } = require("./i18n.cjs");
 const english = require("./en.json");
 
 test("native translations cover application messages and preserve interpolation in both languages", () => {
-  for (const file of ["main.cjs", "storage.cjs", "pdf.cjs"]) {
+  for (const file of ["main.cjs", "storage.cjs", "workspaces.cjs", "pdf.cjs"]) {
     const source = fs.readFileSync(path.join(__dirname, "..", file), "utf8");
     for (const match of source.matchAll(
       /"([^"\\\n]*[\u4e00-\u9fff][^"\\\n]*)"/g,

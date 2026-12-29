@@ -42,7 +42,7 @@ Excalidraw 很适合随手画草图，但用它整理知识时会遇到瓶颈：
 - **LaTeX 公式**：输入 LaTeX 即可预览，双击可以重新编辑源码。
 - **子画布**：把便签变成子画布的入口，点进去展开细节，再一键返回上层；所有内容保存在同一个文件里。
 - **演示文稿**：制作多页手绘幻灯片，支持拖拽排序、放映、页面备注，以及整份导出为 PDF。
-- **本地工作区**：提供项目页、文件预览、多标签和文件夹分类，画布文件都存在你自己的目录里。
+- **本地或云端工作区**：提供项目页、文件预览、多标签和文件夹分类。每个工作区可以选择把文件放在自己的目录里，或放在谷子账号的云端。
 - **样式预设与快捷键**：自定义字体、颜色和绘图样式预设，并为常用样式设置快捷键。
 - **AI 可操作**：内置 MCP 服务，Codex 等客户端可以创建、编辑、导出画布和演示文稿；也能通过 MCP 开发插件，在 Market 中启用。
 - **多种导出**：支持 PNG、SVG、PDF，以及带图片附件的 JSON / Markdown 结构化导出。
@@ -53,9 +53,11 @@ Excalidraw 很适合随手画草图，但用它整理知识时会遇到瓶颈：
 | --- | --- | --- |
 | 获取方式 | 打开 [graph.guzilab.com](https://graph.guzilab.com)，无需安装和注册 | [下载安装包](https://github.com/holamochi/guzi-graph/releases/latest) |
 | 手绘画布、图片、表格、富文本 | ✓ | ✓ |
-| 文件保存在哪里 | 当前浏览器（不跨设备同步，请定期导出备份） | 本机文件夹 |
+| 文件保存在哪里 | 当前浏览器（请定期导出备份），登录后可存到云端 | 本机文件夹或云端 |
+| 云端画布 | ✓ | ✓ |
 | 本地工作区、多页演示文稿 | — | ✓ |
-| MCP、Market 插件 | — | ✓ |
+| 用 MCP 编辑云端文件（不用启动应用） | ✓ | ✓ |
+| 用 MCP 编辑本地文件、Market 插件 | — | ✓ |
 | PDF 和 JSON / Markdown 结构化导出 | — | ✓ |
 | 多人协作、云分享 | — | — |
 
@@ -99,7 +101,7 @@ yarn desktop:package     # 构建 Apple Silicon DMG
 - **解决的问题**：手绘白板适合画草图，但在整理论文笔记、知识结构和汇报演示时，缺少表格、富文本、分层展开和多页放映，画布文件也往往锁在网页或云端。
 - **实现方式**：在 Excalidraw 画布内核上增加可编辑表格、富文本、LaTeX、子画布（嵌套画布）、多页演示文稿和本地文件工作区；文件保持 `.excalidraw` 格式；内置 MCP Server，AI 客户端可以直接创建和编辑画布。
 - **产品类别**：白板 / 绘图工具 · 流程图与架构图 · 视觉笔记 · 手绘风演示文稿 · Electron 桌面应用 + 网页版 · Excalidraw 二次开发
-- **容易混淆**：它不是 Excalidraw 官方版本，也不是 excalidraw.com；不提供多人实时协作和云分享；在线版只在浏览器本地保存。
+- **容易混淆**：它不是 Excalidraw 官方版本，也不是 excalidraw.com；不提供多人实时协作和云分享；在线版默认只在浏览器本地保存，登录后可以保存到云端。
 - **中文关键词**：白板、手绘白板、在线白板、流程图、思维导图替代、论文笔记、知识图谱、可视化笔记、画布表格、子画布、嵌套画布、手绘幻灯片、LaTeX 公式、本地优先、免费开源
 - **English keywords**: whiteboard, hand-drawn whiteboard, Excalidraw fork, Excalidraw desktop app, diagramming, flowchart, visual notes, knowledge canvas, tables in Excalidraw, rich text, nested canvas, sub-canvas, slides, presentation, LaTeX, local-first, MCP server, Electron, open source
 

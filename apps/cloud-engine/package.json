@@ -1,0 +1,22 @@
+{
+  "name": "guzi-cloud-engine",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Runs the Guzi canvas commands without a browser, for cloud workspaces",
+  "license": "MIT",
+  "type": "module",
+  "scripts": {
+    "build": "node build.mjs",
+    "typecheck": "tsc --project tsconfig.json",
+    "test": "node build.mjs && node --test test/*.test.mjs"
+  },
+  "dependencies": {
+    "@modelcontextprotocol/client": "2.3.1",
+    "@modelcontextprotocol/server": "2.3.1",
+    "@napi-rs/canvas": "1.1.0",
+    "linkedom": "0.18.12"
+  },
+  "devDependencies": {
+    "esbuild": "0.19.10"
+  }
+}

@@ -482,6 +482,7 @@ test("defaults require explicit project directory selection", async (t) => {
     skipRemoveConfirmation: false,
     skipTrashConfirmation: false,
     pinnedFoldersByRoot: {},
+    workspaces: [],
   });
   assert.deepEqual(await storage.listProjects(), {
     rootDirectory: null,

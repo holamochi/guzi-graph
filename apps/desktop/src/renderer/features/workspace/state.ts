@@ -11,6 +11,8 @@ import type {
   ProjectCategory,
   ProjectIndex,
   RecoveryDraft,
+  WorkspaceFilesChange,
+  WorkspacesState,
 } from "../../../shared/desktop-api";
 import type { CanvasDocument, ClosePrompt } from "./types";
 
@@ -56,6 +58,12 @@ export const useWorkspaceState = (
     skipTrashConfirmation: false,
     pinnedFoldersByRoot: {},
   });
+  const [workspaces, setWorkspaces] = useState<WorkspacesState>({
+    signedIn: false,
+    usage: null,
+    activeId: null,
+    workspaces: [],
+  });
   const settingsRef = useRef(settings);
   settingsRef.current = settings;
   const [{ index, folderRelocation }, setProjects] = useState<{
@@ -99,6 +107,7 @@ export const useWorkspaceState = (
     command: (_command: DesktopCommand) => {},
     open: (_files: DiskDocument[]) => {},
     plugin: async (_request: PluginRequest): Promise<unknown> => undefined,
+    filesChange: async (_change: WorkspaceFilesChange) => {},
   });
   const pluginRequests = useRef(
     new Map<
@@ -149,6 +158,8 @@ export const useWorkspaceState = (
     reportError,
     settings,
     setSettings,
+    workspaces,
+    setWorkspaces,
     index,
     folderRelocation,
     setProjects,
