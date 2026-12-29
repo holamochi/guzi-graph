@@ -3,14 +3,18 @@ const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
 const { execFileSync, spawnSync } = require("node:child_process");
-const { validateVersions, verifyRelease } = require("./release-assets.cjs");
+const {
+  repository,
+  validateVersions,
+  verifyRelease,
+} = require("./release-assets.cjs");
 const { version, windowsReleaseVersion } = require("../package.json");
 const semver = require("semver");
 
 const directory = path.resolve(process.argv[2] || "release-assets");
 const tag = `v${version}`;
 assert.equal(process.env.GITHUB_REF_NAME, tag);
-assert.equal(process.env.GH_REPO, "Drangon-Li/guzi-graph");
+assert.equal(process.env.GH_REPO, repository);
 validateVersions(version, windowsReleaseVersion);
 const files = verifyRelease(directory, version, {
   windowsVersion: windowsReleaseVersion,
@@ -81,9 +85,7 @@ try {
     "Refusing to replace latest with an older or equal version",
   );
   gh(["release", "edit", tag, "--draft=false", "--latest"]);
-  console.log(
-    `Published https://github.com/Drangon-Li/guzi-graph/releases/tag/${tag}`,
-  );
+  console.log(`Published https://github.com/${repository}/releases/tag/${tag}`);
 } finally {
   fs.rmSync(temporary, { recursive: true, force: true });
 }

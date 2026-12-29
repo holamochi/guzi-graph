@@ -4,6 +4,7 @@ const path = require("node:path");
 const test = require("node:test");
 
 const { build, devDependencies } = require("../package.json");
+const { MAC_UPDATE_FEED } = require("../src/main/update-mac.cjs");
 
 test("Windows NSIS retains both document associations and macOS target", () => {
   assert.deepEqual(build.win.target, [{ target: "nsis", arch: ["x64"] }]);
@@ -43,11 +44,15 @@ test("stable builds contain a production update key and explicit GitHub publishe
   assert.deepEqual(build.publish, [
     {
       provider: "github",
-      owner: "Drangon-Li",
+      owner: "holamochi",
       repo: "guzi-graph",
       releaseType: "release",
     },
   ]);
+  assert.equal(
+    MAC_UPDATE_FEED,
+    "https://github.com/holamochi/guzi-graph/releases/latest/download/mac-arm64-appcast.xml",
+  );
   assert.ok(
     build.mac.extraResources.some(
       ({ to }) => to === "updater/Guzi Updater.app",

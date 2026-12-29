@@ -8,7 +8,8 @@ const semver = require("semver");
 
 const desktop = path.resolve(__dirname, "..");
 const metadata = require("../package.json");
-const repository = "Drangon-Li/guzi-graph";
+const { owner, repo } = metadata.build.publish[0];
+const repository = `${owner}/${repo}`;
 const stableVersion = /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/;
 const hash = (file, algorithm, encoding = "hex") =>
   crypto.createHash(algorithm).update(fs.readFileSync(file)).digest(encoding);
@@ -31,6 +32,12 @@ function validateVersions(version, windowsVersion) {
     semver.lte(windowsVersion, version),
     "Windows release version must not exceed the application version",
   );
+}
+
+// Published builds keep the update address they shipped with, so releases made
+// before the repository moved still contain the previous owner.
+function embeddedRepository(version) {
+  return semver.lte(version, "0.8.11") ? "Drangon-Li/guzi-graph" : repository;
 }
 
 function assetNames(version, windowsVersion = version) {
@@ -338,6 +345,8 @@ async function main() {
 if (require.main === module) main();
 
 module.exports = {
+  repository,
+  embeddedRepository,
   assetNames,
   releaseFiles,
   validateVersions,

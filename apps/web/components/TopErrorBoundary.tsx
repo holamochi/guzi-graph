@@ -78,7 +78,7 @@ export class TopErrorBoundary extends React.Component<
     }
 
     const repository = SINGLE_USER_MODE
-      ? "Drangon-Li/guzi-graph"
+      ? "holamochi/guzi-graph"
       : "excalidraw/excalidraw";
     ownerWindow?.open(
       `https://github.com/${repository}/issues/new?body=${body}`,
