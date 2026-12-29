@@ -2,6 +2,8 @@ import {
   loginIcon,
   ExcalLogo,
   eyeIcon,
+  LibraryIcon,
+  LoadIcon,
 } from "@excalidraw/excalidraw/components/icons";
 import { useI18n } from "@excalidraw/excalidraw/i18n";
 import { MainMenu } from "@excalidraw/excalidraw/index";
@@ -12,7 +14,10 @@ import { isDevEnv } from "@excalidraw/common";
 import type { Theme } from "@excalidraw/element/types";
 
 import { LanguageList } from "../app-language/LanguageList";
+import { useSetAtom } from "../app-jotai";
 import { isExcalidrawPlusSignedUser } from "../app_constants";
+import { cloudDialogOpenAtom } from "../cloud/CloudDialog";
+import { openCloudFile, useCloudRoute } from "../cloud/route";
 import { SINGLE_USER_MODE } from "../singleUser";
 
 import { saveDebugState } from "./DebugCanvas";
@@ -25,8 +30,26 @@ export const AppMainMenu: React.FC<{
   refresh: () => void;
 }> = React.memo((props) => {
   const { t } = useI18n();
+  const setCloudDialogOpen = useSetAtom(cloudDialogOpenAtom);
+  const { fileId: cloudFileId } = useCloudRoute();
   return (
     <MainMenu>
+      {SINGLE_USER_MODE && (
+        <>
+          <MainMenu.Item
+            icon={LibraryIcon}
+            onSelect={() => setCloudDialogOpen(true)}
+          >
+            云端文件
+          </MainMenu.Item>
+          {cloudFileId && (
+            <MainMenu.Item icon={LoadIcon} onSelect={() => openCloudFile(null)}>
+              回到本浏览器的画布
+            </MainMenu.Item>
+          )}
+          <MainMenu.Separator />
+        </>
+      )}
       <MainMenu.DefaultItems.LoadScene />
       <MainMenu.DefaultItems.SaveToActiveFile />
       <MainMenu.DefaultItems.Export />

@@ -36,6 +36,7 @@ import {
 import polyfill from "@excalidraw/excalidraw/polyfill";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { loadFromBlob } from "@excalidraw/excalidraw/data/blob";
+import { serializeAsJSON } from "@excalidraw/excalidraw/data/json";
 import { t } from "@excalidraw/excalidraw/i18n";
 
 import {
@@ -86,6 +87,7 @@ import {
   useAtom,
   useAtomValue,
   useAtomWithInitialValue,
+  useSetAtom,
   appJotaiStore,
 } from "./app-jotai";
 import {
@@ -152,6 +154,9 @@ import { ExcalidrawPlusPromoBanner } from "./components/ExcalidrawPlusPromoBanne
 import { AppSidebar } from "./components/AppSidebar";
 
 import { SINGLE_USER_MODE } from "./singleUser";
+import { CloudDialog, cloudDialogOpenAtom } from "./cloud/CloudDialog";
+import { CloudEditor } from "./cloud/CloudEditor";
+import { useCloudRoute } from "./cloud/route";
 
 import type { CollabAPI } from "./collab/Collab";
 
@@ -414,6 +419,7 @@ const ExcalidrawWrapper = () => {
   }, []);
 
   const [, setShareDialogState] = useAtom(shareDialogStateAtom);
+  const setCloudDialogOpen = useSetAtom(cloudDialogOpenAtom);
   const [collabAPI] = useAtom(collabAPIAtom);
   const [isCollaborating] = useAtomWithInitialValue(isCollaboratingAtom, () => {
     return !SINGLE_USER_MODE && isCollaborationLink(window.location.href);
@@ -1026,6 +1032,17 @@ const ExcalidrawWrapper = () => {
         theme={editorTheme}
         onThemeChange={setAppTheme}
         renderTopRightUI={(isMobile) => {
+          if (SINGLE_USER_MODE && !isMobile) {
+            return (
+              <button
+                type="button"
+                className="cloud-status cloud-status--local"
+                onClick={() => setCloudDialogOpen(true)}
+              >
+                云端文件
+              </button>
+            );
+          }
           if (isMobile || !collabAPI || !isCollabAvailable) {
             return null;
           }
@@ -1138,6 +1155,18 @@ const ExcalidrawWrapper = () => {
         )}
 
         {SINGLE_USER_MODE ? <DefaultSidebar /> : <AppSidebar />}
+        {SINGLE_USER_MODE && excalidrawAPI && (
+          <CloudDialog
+            getLocalContent={() =>
+              serializeAsJSON(
+                excalidrawAPI.getSceneElements(),
+                excalidrawAPI.getAppState(),
+                excalidrawAPI.getFiles(),
+                "local",
+              )
+            }
+          />
+        )}
 
         {errorMessage && (
           <ErrorDialog onClose={() => setErrorMessage("")}>
@@ -1350,6 +1379,7 @@ const ExcalidrawWrapper = () => {
 };
 
 const ExcalidrawApp = () => {
+  const cloudRoute = useCloudRoute();
   const isCloudExportWindow =
     !SINGLE_USER_MODE &&
     window.location.pathname === APP_ROUTES.excalidrawPlusExport;
@@ -1360,9 +1390,13 @@ const ExcalidrawApp = () => {
   return (
     <TopErrorBoundary>
       <Provider store={appJotaiStore}>
-        <ExcalidrawAPIProvider>
-          <ExcalidrawWrapper />
-        </ExcalidrawAPIProvider>
+        {SINGLE_USER_MODE && cloudRoute.fileId ? (
+          <CloudEditor key={cloudRoute.visit} />
+        ) : (
+          <ExcalidrawAPIProvider>
+            <ExcalidrawWrapper />
+          </ExcalidrawAPIProvider>
+        )}
       </Provider>
     </TopErrorBoundary>
   );

@@ -153,6 +153,8 @@ export default defineConfig(({ mode }) => {
       port: Number(envVars.VITE_APP_PORT || 3000),
       // open the browser
       open: true,
+      // 云端文件的接口和网页同域名；开发时转给本机的 guzi-cloud
+      proxy: singleUserMode ? { "/api": "http://127.0.0.1:8790" } : undefined,
     },
     envDir: envDirectory,
     resolve: {
@@ -423,7 +425,7 @@ export default defineConfig(({ mode }) => {
           short_name: singleUserMode ? "谷子白板" : "Excalidraw",
           name: singleUserMode ? "谷子白板" : "Excalidraw",
           description: singleUserMode
-            ? "个人手绘白板，画布自动保存在当前浏览器，支持本地文件导入导出。"
+            ? "个人手绘白板，画布保存在当前浏览器，登录后也可以保存到云端。"
             : "Excalidraw is a whiteboard tool that lets you easily sketch diagrams that have a hand-drawn feel to them.",
           icons: [
             {
