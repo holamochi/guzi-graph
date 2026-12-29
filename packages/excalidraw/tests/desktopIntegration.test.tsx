@@ -155,6 +155,18 @@ describe("optional desktop integration", () => {
     expect(h.app.props.aiEnabled).toBe(false);
   });
 
+  it("sends issue reports from the web help dialog to our repository", async () => {
+    await render(<Excalidraw />);
+    API.setAppState({ openDialog: { name: "help" } });
+    await waitFor(() =>
+      expect(
+        document.querySelector(
+          '.HelpDialog a[href="https://github.com/holamochi/guzi-graph/issues"]',
+        ),
+      ).not.toBeNull(),
+    );
+  });
+
   it("retains browser saving without the optional integration", async () => {
     const browserSave = vi
       .spyOn(dataModule, "saveAsJSON")

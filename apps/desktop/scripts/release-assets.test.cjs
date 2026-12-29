@@ -7,6 +7,8 @@ const test = require("node:test");
 const yaml = require("js-yaml");
 const metadata = require("../package.json");
 const {
+  repository,
+  embeddedRepository,
   assetNames,
   releaseFiles,
   verifyWindows,
@@ -25,6 +27,16 @@ test("release names reject prereleases and path-like versions", () => {
     "0.8.0+build",
   ]) {
     assert.throws(() => assetNames(version));
+  }
+});
+
+test("published builds are checked against the repository they shipped with", () => {
+  assert.equal(repository, "holamochi/guzi-graph");
+  for (const version of ["0.8.0", "0.8.5", "0.8.11"]) {
+    assert.equal(embeddedRepository(version), "Drangon-Li/guzi-graph");
+  }
+  for (const version of ["0.8.12", "0.9.0", "1.0.0"]) {
+    assert.equal(embeddedRepository(version), repository);
   }
 });
 
@@ -64,7 +76,7 @@ function releaseFixture(context, version = "0.8.4", windowsVersion = "0.8.3") {
     .toString("base64");
   fs.writeFileSync(
     path.join(directory, "mac-arm64-appcast.xml"),
-    `<sparkle:version>${version}</sparkle:version><enclosure url="https://github.com/Drangon-Li/guzi-graph/releases/download/v${version}/${
+    `<sparkle:version>${version}</sparkle:version><enclosure url="https://github.com/holamochi/guzi-graph/releases/download/v${version}/${
       names.mac
     }" length="${fs.statSync(mac).size}" sparkle:edSignature="${signature}" />`,
   );

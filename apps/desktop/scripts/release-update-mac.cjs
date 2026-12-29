@@ -9,6 +9,8 @@ const asar = require("@electron/asar");
 const { _electron } = require("playwright");
 const semver = require("semver");
 
+const { repository, embeddedRepository } = require("./release-assets.cjs");
+
 const options = new Map();
 for (let index = 2; index < process.argv.length; index += 2) {
   const key = process.argv[index];
@@ -26,8 +28,10 @@ const artifacts = path.resolve(options.get("--artifacts"));
 fs.mkdirSync(artifacts, { recursive: true });
 const from = options.get("--from");
 const to = options.get("--to");
-const repository = "Drangon-Li/guzi-graph";
-const feed = `https://github.com/${repository}/releases/latest/download/mac-arm64-appcast.xml`;
+const feedFor = (version) =>
+  `https://github.com/${embeddedRepository(
+    version,
+  )}/releases/latest/download/mac-arm64-appcast.xml`;
 const profile = path.join(
   os.homedir(),
   "Library/Application Support/Excalidraw Local",
@@ -36,7 +40,7 @@ const report = {
   from,
   to,
   repository,
-  feed,
+  feeds: { from: feedFor(from), to: feedFor(to) },
   profile,
   passed: false,
   manualLaunches: [],
@@ -116,7 +120,7 @@ function bundleEvidence(bundle, version) {
     asar
       .extractFile(archive, "src/main/update-mac.cjs")
       .toString()
-      .includes(feed),
+      .includes(feedFor(version)),
     "Official production feed is required",
   );
   command("/usr/bin/codesign", ["--verify", "--deep", "--strict", bundle]);

@@ -63,7 +63,7 @@ function fixture(context) {
     calls.push([command, args]);
     assert.equal(command, "gh");
     assert.equal(args[2], "v0.8.3");
-    assert.equal(args[args.indexOf("--repo") + 1], "Drangon-Li/guzi-graph");
+    assert.equal(args[args.indexOf("--repo") + 1], "holamochi/guzi-graph");
     if (args[1] === "view") return JSON.stringify(release);
     assert.equal(args[1], "download", "Only read-only gh commands are allowed");
     downloaded = args[args.indexOf("--dir") + 1];
