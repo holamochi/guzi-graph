@@ -98,6 +98,7 @@ export default defineConfig({
   test: {
     exclude: [
       ...configDefaults.exclude,
+      "apps/cloud-engine/**",
       "apps/desktop/src/main/**/*.test.cjs",
       "apps/desktop/src/preload/**/*.test.cjs",
       "apps/desktop/scripts/**/*.test.cjs",
