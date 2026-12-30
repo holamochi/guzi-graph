@@ -620,6 +620,19 @@ if CommandLine.arguments[1] == "quit" {
   ) {
     expectedSettings.pinnedFoldersByRoot = {};
   }
+  // The folder in use becomes the first local workspace.
+  if (
+    semver.gte(to, "0.8.12") &&
+    !Object.hasOwn(expectedSettings, "workspaces")
+  ) {
+    expectedSettings.workspaces = [
+      {
+        id: report.after.settings.workspaces?.[0]?.id,
+        name: path.basename(drawings),
+        rootDirectory: drawings,
+      },
+    ];
+  }
   assert.deepEqual(report.after.settings, expectedSettings);
   assert.deepEqual(report.after.session, report.beforeSave.session);
   assert.equal(digest(document), savedDocumentHash);
